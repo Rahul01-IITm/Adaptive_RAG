@@ -1,0 +1,62 @@
+# AdaptiveRAG: project guide
+
+Query-adaptive RAG over legal contracts (CUAD). A portfolio/resume project: the owner is building it **to learn**,
+so explain trade-offs, keep modules small and readable, and build one pipeline stage at a time with tests.
+
+## Working rules
+- One stage per session/PR. Each stage = code + unit tests + a short note in `docs/` (what, why, trade-offs, interview questions).
+- Unit tests must run offline: use the fakes in `tests/conftest.py` (`HashEmbedder`, `FakeLLM`, in-memory Qdrant). No API keys or model downloads in `pytest`.
+- `pipelines/baseline.py` is FROZEN after Stage 1. It is the control group for every eval. Don't "improve" it.
+- Every retrieval change gets measured on the eval set before moving on. Record results in `eval/results.csv`.
+- All tunable knobs go in `config.py` (env-overridable) so eval runs are reproducible.
+- Commands: `uv run pytest`, `uv run ruff check . && uv run ruff format .`, CLI is `uv run arag --help`.
+
+## Stack
+Python 3.12 + uv · FastAPI/Pydantic · LangGraph (router → retrieve → grade → retry) · OpenRouter via OpenAI SDK
+(fast model for routing/grading, strong model for answers) · fastembed: `bge-small-en-v1.5` embeddings,
+`bge-reranker-base` cross-encoder, `Qdrant/bm25` sparse · Qdrant (Docker) dense+sparse hybrid · `rank_bm25` keyword baseline ·
+PyMuPDF parsing + section-aware chunking · RAGAS + own routing-accuracy/latency metrics · Langfuse tracing ·
+Streamlit/Gradio UI · Docker Compose · GitHub Actions (tests + small eval) · HF Spaces/Render.
+
+fastembed (ONNX) is used instead of sentence-transformers/PyTorch: same BGE models, ~10x smaller install, CPU-friendly, deployable to free tiers.
+
+## Pipeline (target)
+1. Ingest: parse → chunk with metadata (doc, section, pages) → embed into Qdrant (dense + sparse) and BM25
+2. Classify query: factual | exact-term | complex | comparative | out-of-scope
+3. Route: vector | BM25 | hybrid (RRF) | decomposition into sub-queries | multi-hop across documents
+4. Rerank: cross-encoder keeps top 5
+5. Grade evidence (LLM): if insufficient → rewrite query and retry (max 2) → else abstain
+6. Generate: cited answer + confidence score
+7. Evaluate: same question set through frozen baseline vs AdaptiveRAG; compare metrics
+
+## Roadmap / status
+- [x] **Stage 1: plain RAG baseline.** parse, section-aware chunking, bge-small → Qdrant, top-k, cited answer. (`docs/01-baseline.md`)
+- [ ] **Stage 2: eval set + harness.** 50–100 questions in `eval/questions.jsonl` covering every query type
+      (seed from `data/cuad/CUAD_v1.json` expert spans); metrics: retrieval hit@k / MRR on gold doc+page, RAGAS
+      (context precision/recall, faithfulness), abstention accuracy, latency. Run baseline, record numbers.
+- [ ] **Stage 3: BM25 + hybrid.** rank_bm25 baseline; Qdrant sparse vectors + RRF fusion. Measure.
+- [ ] **Stage 4: reranker.** bge-reranker-base over top-20 → top-5. Measure.
+- [ ] **Stage 5: query classifier + router** (LangGraph). Measure routing accuracy on labeled types.
+- [ ] **Stage 6: decomposition + multi-hop** for comparative/complex questions.
+- [ ] **Stage 7: grade → rewrite → retry → abstain loop** (CRAG / Self-RAG ideas) + confidence score.
+- [ ] **Stage 8: FastAPI service + Langfuse tracing.**
+- [ ] **Stage 9: UI (Streamlit/Gradio), Docker Compose, GitHub Actions (tests + mini-eval), deploy.**
+
+## Layout
+```
+src/adaptive_rag/
+  config.py            settings (env / .env)
+  schema.py            Chunk, RetrievedChunk, Answer
+  ingest/parse.py      PDF -> pages (PyMuPDF)
+  ingest/chunk.py      section-aware chunker
+  retrieval/           embeddings, Qdrant store (named "dense" vector; "sparse" comes in Stage 3)
+  llm.py               OpenRouter client
+  pipelines/baseline.py  FROZEN plain RAG
+  cli.py               `arag download | ingest | ask`
+tests/                 offline unit tests
+docs/                  per-stage learning notes
+```
+
+## Reading list
+Embeddings & cosine similarity · BM25 · Reciprocal Rank Fusion · cross-encoders vs bi-encoders ·
+Corrective RAG (CRAG, Yan et al. 2024) · Self-RAG (Asai et al. 2023) · Adaptive-RAG (Jeong et al. 2024) · LangGraph quickstart.
