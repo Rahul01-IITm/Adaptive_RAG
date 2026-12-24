@@ -1,0 +1,5 @@
+timestamp,git_sha,pipeline,mode,n,top_k,chunk_size,chunk_overlap,embedding_model,answer_model,judge_model,hit,recall,mrr,doc_recall,hit_factual,hit_exact_term,hit_comparative,hit_multi_hop,recall_comparative,recall_multi_hop,correctness,faithfulness,citation_hit,oos_abstain,false_abstain,latency_p50_ms,latency_p95_ms,notes
+20261222-162525,4da3685-dirty,baseline,retrieval,75,5,1200,200,BAAI/bge-small-en-v1.5,,,0.7015,0.5634,0.5234,0.9341,0.625,0.75,0.8333,0.8571,0.4236,0.7857,,,,,,7.3,9.4,stage2 baseline
+20261222-162811,4da3685-dirty,baseline,retrieval,75,5,800,133,BAAI/bge-small-en-v1.5,,,0.6716,0.5348,0.5209,0.9403,0.525,0.875,0.8333,1.0,0.5278,0.8571,,,,,,25.1,48.5,chunk-size sweep 800
+20261222-163003,4da3685-dirty,baseline,retrieval,75,5,1600,266,BAAI/bge-small-en-v1.5,,,0.7761,0.602,0.5766,0.9316,0.65,0.875,1.0,1.0,0.4861,0.8571,,,,,,7.3,9.7,chunk-size sweep 1600
+20261222-163152,4da3685-dirty,baseline,retrieval,75,5,1200,200,BAAI/bge-small-en-v1.5,,,0.7015,0.5634,0.5234,0.9341,0.625,0.75,0.8333,0.8571,0.4236,0.7857,,,,,,7.4,10.6,chunk-size sweep 1200

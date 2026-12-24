@@ -5,7 +5,7 @@ Instead of one fixed retrieve-then-answer path, AdaptiveRAG classifies each ques
 strategy that fits (vector, BM25, hybrid, decomposition, multi-hop), grades the evidence, retries with a rewritten
 query when the evidence is weak, and abstains rather than guess. Every change is measured against a frozen plain-RAG baseline.
 
-> Status: **Stage 1: plain RAG baseline** ✅. See the roadmap in [CLAUDE.md](CLAUDE.md).
+> Status: **Stage 2: evaluation harness** ✅. See the roadmap in [CLAUDE.md](CLAUDE.md).
 
 ## Quickstart
 
@@ -18,8 +18,20 @@ uv run arag download            # 20 CUAD contracts (5 categories x 4) + expert 
 uv run arag ingest              # parse -> chunk -> embed -> Qdrant
 uv run arag ask "What is the governing law of the Franchise agreements?" --context
 
+uv run arag eval                # score retrieval on the 75-question eval set (free, no API key)
+uv run arag eval --mode full    # + LLM answers, judged for correctness / faithfulness / abstention
 uv run pytest                   # unit tests: no network, no API key needed
 ```
+
+## Results
+
+| Pipeline | hit@5 | recall@5 | MRR | comparative recall | correctness | faithfulness |
+|---|---|---|---|---|---|---|
+| Plain RAG baseline (bge-small, top-5) | 0.702 | 0.563 | 0.523 | 0.424 | *pending* | *pending* |
+| AdaptiveRAG | *in progress* | | | | | |
+
+75 questions over 20 CUAD contracts: factual, comparative, exact-term, multi-hop and out-of-scope. Gold evidence comes from
+CUAD's lawyer-annotated spans. Method and caveats: [docs/02-evaluation.md](docs/02-evaluation.md).
 
 No Docker? Set `QDRANT_URL=data/qdrant_local` in `.env` to run Qdrant embedded in-process.
 
@@ -40,3 +52,4 @@ question ──embed──> Qdrant top-k (cosine) ──> numbered context ─�
 | `retrieval/vector_store.py` | Qdrant collection (named `dense` vector, ready for hybrid), search with doc filter |
 | `llm.py` | OpenRouter via OpenAI SDK |
 | `pipelines/baseline.py` | the frozen plain-RAG baseline |
+| `evaluation/` | eval set schema, span matching, retrieval metrics, LLM judge, CUAD question seeding, runner |

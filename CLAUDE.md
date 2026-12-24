@@ -7,7 +7,9 @@ so explain trade-offs, keep modules small and readable, and build one pipeline s
 - One stage per session/PR. Each stage = code + unit tests + a short note in `docs/` (what, why, trade-offs, interview questions).
 - Unit tests must run offline: use the fakes in `tests/conftest.py` (`HashEmbedder`, `FakeLLM`, in-memory Qdrant). No API keys or model downloads in `pytest`.
 - `pipelines/baseline.py` is FROZEN after Stage 1. It is the control group for every eval. Don't "improve" it.
-- Every retrieval change gets measured on the eval set before moving on. Record results in `eval/results.csv`.
+- Every retrieval change gets measured on the eval set before moving on (`uv run arag eval`, which appends to `eval/results.csv`).
+  After any chunking change run `uv run arag eval-check`. Compare configs at equal context budget; with ~70 questions
+  differences under ~0.06 hit@5 are noise.
 - All tunable knobs go in `config.py` (env-overridable) so eval runs are reproducible.
 - Commands: `uv run pytest`, `uv run ruff check . && uv run ruff format .`, CLI is `uv run arag --help`.
 
@@ -31,9 +33,10 @@ fastembed (ONNX) is used instead of sentence-transformers/PyTorch: same BGE mode
 
 ## Roadmap / status
 - [x] **Stage 1: plain RAG baseline.** parse, section-aware chunking, bge-small → Qdrant, top-k, cited answer. (`docs/01-baseline.md`)
-- [ ] **Stage 2: eval set + harness.** 50–100 questions in `eval/questions.jsonl` covering every query type
-      (seed from `data/cuad/CUAD_v1.json` expert spans); metrics: retrieval hit@k / MRR on gold doc+page, RAGAS
-      (context precision/recall, faithfulness), abstention accuracy, latency. Run baseline, record numbers.
+- [x] **Stage 2: eval set + harness.** 75 questions (`eval/questions.jsonl`: 40 factual + 12 comparative from CUAD
+      labels, 23 hand-written in `eval/build_manual.py`); gold = text spans (chunking-independent); `arag eval
+      --mode retrieval|full`, `arag eval-check`; results in `eval/results.csv`. (`docs/02-evaluation.md`)
+      Baseline retrieval: hit@5 0.702, recall@5 0.563, MRR 0.523. TODO(owner): review CUAD drafts, add questions, run full mode.
 - [ ] **Stage 3: BM25 + hybrid.** rank_bm25 baseline; Qdrant sparse vectors + RRF fusion. Measure.
 - [ ] **Stage 4: reranker.** bge-reranker-base over top-20 → top-5. Measure.
 - [ ] **Stage 5: query classifier + router** (LangGraph). Measure routing accuracy on labeled types.
@@ -52,7 +55,9 @@ src/adaptive_rag/
   retrieval/           embeddings, Qdrant store (named "dense" vector; "sparse" comes in Stage 3)
   llm.py               OpenRouter client
   pipelines/baseline.py  FROZEN plain RAG
+  evaluation/          dataset, span matching, metrics, LLM judge, seed (CUAD -> drafts), runner
   cli.py               `arag download | ingest | ask`
+eval/                  questions.jsonl, build_manual.py, results.csv, runs/
 tests/                 offline unit tests
 docs/                  per-stage learning notes
 ```

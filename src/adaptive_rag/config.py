@@ -18,9 +18,11 @@ class Settings(BaseSettings):
     openrouter_base_url: str = "https://openrouter.ai/api/v1"
     fast_model: str = "anthropic/claude-haiku-5.5"  # routing, grading, rewriting
     answer_model: str = "anthropic/claude-sonnet-5.5"  # final answer generation
+    judge_model: str = "anthropic/claude-sonnet-5.5"  # eval judge (ideally != answer_model, see judge.py)
 
     # --- Embeddings ---
     embedding_model: str = "BAAI/bge-small-en-v1.5"  # 384-dim, fast on CPU
+    model_cache_dir: Path = Path("data/models")  # fastembed defaults to /tmp, which is wiped on reboot
 
     # --- Qdrant ---
     # Use a URL for the Docker server, or ":memory:" / a local path for embedded mode.
@@ -36,6 +38,10 @@ class Settings(BaseSettings):
 
     # --- Paths ---
     data_dir: Path = Path("data")
+
+    @property
+    def eval_dir(self) -> Path:
+        return Path("eval")
 
     @property
     def pdf_dir(self) -> Path:

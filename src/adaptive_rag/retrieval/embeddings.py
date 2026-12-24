@@ -22,8 +22,8 @@ class Embedder(Protocol):
 class FastEmbedEmbedder:
     """bge-small-en-v1.5 via ONNX: no PyTorch, runs fine on a laptop CPU."""
 
-    def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5", batch_size: int = 32):
-        self.model = TextEmbedding(model_name=model_name)
+    def __init__(self, model_name: str = "BAAI/bge-small-en-v1.5", batch_size: int = 32, cache_dir=None):
+        self.model = TextEmbedding(model_name=model_name, cache_dir=str(cache_dir) if cache_dir else None)
         self.batch_size = batch_size
         self.dim = len(next(iter(self.model.embed(["probe"]))))
 

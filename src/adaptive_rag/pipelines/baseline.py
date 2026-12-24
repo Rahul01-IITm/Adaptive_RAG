@@ -51,9 +51,12 @@ class BaselineRAG:
         self.top_k = top_k
         self.model = model
 
+    def retrieve(self, question: str) -> list[RetrievedChunk]:
+        return self.store.search(question, k=self.top_k)
+
     def answer(self, question: str) -> Answer:
         t0 = time.perf_counter()
-        contexts = self.store.search(question, k=self.top_k)
+        contexts = self.retrieve(question)
         user = f"Context passages:\n\n{format_context(contexts)}\n\nQuestion: {question}"
         text = self.llm.complete(SYSTEM_PROMPT, user, model=self.model).strip()
         return Answer(
