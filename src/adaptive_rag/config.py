@@ -34,7 +34,14 @@ class Settings(BaseSettings):
     chunk_overlap: int = 200
 
     # --- Retrieval ---
-    top_k: int = 5
+    top_k: int = 5  # chunks given to the LLM (the "context budget"; keep equal when comparing)
+    retriever: str = "vector"  # vector | bm25 | sparse | hybrid | hybrid_qdrant (see retrieval/factory.py)
+    sparse_model: str = "Qdrant/bm25"
+    bm25_avg_len: float = 256.0  # fastembed BM25 avg doc length (tokens) for length normalization
+    bm25_k1: float = 1.5  # rank_bm25 term-frequency saturation
+    bm25_b: float = 0.75  # rank_bm25 length normalization strength (0 = none, 1 = full)
+    fetch_k: int = 20  # candidates each retriever contributes before fusion
+    rrf_k: int = 2  # RRF damping. Paper: 60, Qdrant default: 2; 2 won our sweep (tuned on eval set!)
 
     # --- Paths ---
     data_dir: Path = Path("data")

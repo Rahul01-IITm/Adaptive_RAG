@@ -5,7 +5,7 @@ Instead of one fixed retrieve-then-answer path, AdaptiveRAG classifies each ques
 strategy that fits (vector, BM25, hybrid, decomposition, multi-hop), grades the evidence, retries with a rewritten
 query when the evidence is weak, and abstains rather than guess. Every change is measured against a frozen plain-RAG baseline.
 
-> Status: **Stage 2: evaluation harness** ✅. See the roadmap in [CLAUDE.md](CLAUDE.md).
+> Status: **Stage 3: BM25 + hybrid retrieval** ✅. See the roadmap in [CLAUDE.md](CLAUDE.md).
 
 ## Quickstart
 
@@ -17,8 +17,10 @@ docker compose up -d            # Qdrant on :6333 (dashboard: http://localhost:6
 uv run arag download            # 20 CUAD contracts (5 categories x 4) + expert annotations
 uv run arag ingest              # parse -> chunk -> embed -> Qdrant
 uv run arag ask "What is the governing law of the Franchise agreements?" --context
+uv run arag search "most favored nation" --retriever bm25   # retrieval only: vector|bm25|sparse|hybrid|hybrid_qdrant
 
 uv run arag eval                # score retrieval on the 75-question eval set (free, no API key)
+uv run arag eval --retriever hybrid_qdrant   # same eval, another retriever
 uv run arag eval --mode full    # + LLM answers, judged for correctness / faithfulness / abstention
 uv run pytest                   # unit tests: no network, no API key needed
 ```
@@ -28,6 +30,8 @@ uv run pytest                   # unit tests: no network, no API key needed
 | Pipeline | hit@5 | recall@5 | MRR | comparative recall | correctness | faithfulness |
 |---|---|---|---|---|---|---|
 | Plain RAG baseline (bge-small, top-5) | 0.702 | 0.563 | 0.523 | 0.424 | *pending* | *pending* |
+| BM25 only (rank_bm25) | 0.612 | 0.483 | 0.453 | 0.333 | | |
+| Hybrid: dense + BM25 sparse, RRF (Qdrant, k=2) | 0.746 | 0.611 | 0.556 | 0.535 | | |
 | AdaptiveRAG | *in progress* | | | | | |
 
 75 questions over 20 CUAD contracts: factual, comparative, exact-term, multi-hop and out-of-scope. Gold evidence comes from
@@ -41,7 +45,10 @@ No Docker? Set `QDRANT_URL=data/qdrant_local` in `.env` to run Qdrant embedded i
 PDF ──PyMuPDF──> pages ──section-aware chunker──> chunks{doc, section, pages}
                                                       │ bge-small-en-v1.5 (fastembed / ONNX)
                                                       ▼
-question ──embed──> Qdrant top-k (cosine) ──> numbered context ──LLM (OpenRouter)──> cited answer
+                                                      │ + Qdrant/bm25 sparse vectors (same point)
+                                                      ▼
+question ──┬─ dense  top-20 ─┐
+           └─ sparse top-20 ─┴─ RRF fusion ─> top-5 ─> numbered context ──LLM (OpenRouter)──> cited answer
 ```
 
 | Module | Responsibility |
@@ -49,7 +56,10 @@ question ──embed──> Qdrant top-k (cosine) ──> numbered context ─�
 | `ingest/parse.py` | PDF → per-page text |
 | `ingest/chunk.py` | heading detection, small-section merging, overlapping windows, page tracking |
 | `retrieval/embeddings.py` | bi-encoder embeddings |
-| `retrieval/vector_store.py` | Qdrant collection (named `dense` vector, ready for hybrid), search with doc filter |
+| `retrieval/vector_store.py` | Qdrant collection with named `dense` + `sparse` vectors; dense, sparse and native hybrid search |
+| `retrieval/sparse.py`, `bm25.py` | BM25 two ways: Qdrant sparse vectors, and in-memory `rank_bm25` |
+| `retrieval/hybrid.py`, `factory.py` | Reciprocal Rank Fusion; build any retriever by name |
+| `pipelines/rag.py` | same prompt as the baseline, pluggable retriever |
 | `llm.py` | OpenRouter via OpenAI SDK |
 | `pipelines/baseline.py` | the frozen plain-RAG baseline |
 | `evaluation/` | eval set schema, span matching, retrieval metrics, LLM judge, CUAD question seeding, runner |

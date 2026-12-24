@@ -37,7 +37,9 @@ fastembed (ONNX) is used instead of sentence-transformers/PyTorch: same BGE mode
       labels, 23 hand-written in `eval/build_manual.py`); gold = text spans (chunking-independent); `arag eval
       --mode retrieval|full`, `arag eval-check`; results in `eval/results.csv`. (`docs/02-evaluation.md`)
       Baseline retrieval: hit@5 0.702, recall@5 0.563, MRR 0.523. TODO(owner): review CUAD drafts, add questions, run full mode.
-- [ ] **Stage 3: BM25 + hybrid.** rank_bm25 baseline; Qdrant sparse vectors + RRF fusion. Measure.
+- [x] **Stage 3: BM25 + hybrid.** `--retriever vector|bm25|sparse|hybrid|hybrid_qdrant`; Qdrant sparse
+      (`Qdrant/bm25`, IDF modifier) + RRF. hybrid_qdrant k=2: hit@5 0.746 (+0.044, 6 wins / 3 losses vs baseline:
+      within noise overall; big gains on exact-term, losses on factual → motivates routing). (`docs/03-hybrid.md`)
 - [ ] **Stage 4: reranker.** bge-reranker-base over top-20 → top-5. Measure.
 - [ ] **Stage 5: query classifier + router** (LangGraph). Measure routing accuracy on labeled types.
 - [ ] **Stage 6: decomposition + multi-hop** for comparative/complex questions.
@@ -52,11 +54,12 @@ src/adaptive_rag/
   schema.py            Chunk, RetrievedChunk, Answer
   ingest/parse.py      PDF -> pages (PyMuPDF)
   ingest/chunk.py      section-aware chunker
-  retrieval/           embeddings, Qdrant store (named "dense" vector; "sparse" comes in Stage 3)
+  retrieval/           embeddings, sparse (BM25 vectors), bm25 (rank_bm25), hybrid (RRF), factory, Qdrant store
   llm.py               OpenRouter client
   pipelines/baseline.py  FROZEN plain RAG
+  pipelines/rag.py     baseline prompt + any retriever
   evaluation/          dataset, span matching, metrics, LLM judge, seed (CUAD -> drafts), runner
-  cli.py               `arag download | ingest | ask`
+  cli.py               `arag download | ingest | search | ask | eval-seed | eval | eval-check`
 eval/                  questions.jsonl, build_manual.py, results.csv, runs/
 tests/                 offline unit tests
 docs/                  per-stage learning notes

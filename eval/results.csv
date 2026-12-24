@@ -3,3 +3,12 @@ timestamp,git_sha,pipeline,mode,n,top_k,chunk_size,chunk_overlap,embedding_model
 20261222-162811,4da3685-dirty,baseline,retrieval,75,5,800,133,BAAI/bge-small-en-v1.5,,,0.6716,0.5348,0.5209,0.9403,0.525,0.875,0.8333,1.0,0.5278,0.8571,,,,,,25.1,48.5,chunk-size sweep 800
 20261222-163003,4da3685-dirty,baseline,retrieval,75,5,1600,266,BAAI/bge-small-en-v1.5,,,0.7761,0.602,0.5766,0.9316,0.65,0.875,1.0,1.0,0.4861,0.8571,,,,,,7.3,9.7,chunk-size sweep 1600
 20261222-163152,4da3685-dirty,baseline,retrieval,75,5,1200,200,BAAI/bge-small-en-v1.5,,,0.7015,0.5634,0.5234,0.9341,0.625,0.75,0.8333,0.8571,0.4236,0.7857,,,,,,7.4,10.6,chunk-size sweep 1200
+20261225-001250,3e663e8-dirty,baseline,retrieval,75,5,1200,200,BAAI/bge-small-en-v1.5,,,0.7015,0.5634,0.5234,0.9341,0.625,0.75,0.8333,0.8571,0.4236,0.7857,,,,,,8.1,11.1,stage3 vector
+20261225-001253,3e663e8-dirty,bm25,retrieval,75,5,1200,200,BAAI/bge-small-en-v1.5,,,0.6119,0.4826,0.4532,0.9279,0.475,0.875,0.6667,1.0,0.3333,0.7143,,,,,,2.4,4.2,bm25 k1=1.5 b=0.75 stage3 bm25
+20261225-001256,3e663e8-dirty,sparse,retrieval,75,5,1200,200,BAAI/bge-small-en-v1.5,,,0.5821,0.4689,0.4388,0.9229,0.45,0.875,0.5833,1.0,0.2708,0.7143,,,,,,5.3,8.2,stage3 sparse
+20261225-001301,3e663e8-dirty,hybrid,retrieval,75,5,1200,200,BAAI/bge-small-en-v1.5,,,0.7015,0.5672,0.5147,0.959,0.525,0.875,1.0,1.0,0.5556,0.8571,,,,,,18.1,28.5,bm25 k1=1.5 b=0.75 fetch_k=20 rrf_k=60 stage3 hybrid
+20261225-001308,3e663e8-dirty,hybrid_qdrant,retrieval,75,5,1200,200,BAAI/bge-small-en-v1.5,,,0.7463,0.6107,0.5557,0.9652,0.6,1.0,0.9167,1.0,0.5347,0.8571,,,,,,25.6,33.4,fetch_k=20 rrf_k=60 stage3 hybrid_qdrant
+20261225-001335,3e663e8-dirty,hybrid,retrieval,75,5,1200,200,BAAI/bge-small-en-v1.5,,,0.7463,0.5958,0.549,0.9515,0.6,1.0,0.9167,1.0,0.4792,0.8571,,,,,,13.2,17.7,bm25 k1=1.5 b=0.75 fetch_k=20 rrf_k=2 stage3 rrf sweep
+20261225-001339,3e663e8-dirty,hybrid_qdrant,retrieval,75,5,1200,200,BAAI/bge-small-en-v1.5,,,0.7463,0.6107,0.5557,0.9652,0.6,1.0,0.9167,1.0,0.5347,0.8571,,,,,,16.8,21.5,fetch_k=20 rrf_k=2 stage3 rrf sweep
+20261225-001343,3e663e8-dirty,hybrid,retrieval,75,5,1200,200,BAAI/bge-small-en-v1.5,,,0.7015,0.5672,0.5147,0.959,0.525,0.875,1.0,1.0,0.5556,0.8571,,,,,,14.9,18.9,bm25 k1=1.5 b=0.75 fetch_k=20 rrf_k=60 stage3 rrf sweep
+20261225-001351,3e663e8-dirty,hybrid_qdrant,retrieval,75,5,1200,200,BAAI/bge-small-en-v1.5,,,0.7164,0.6007,0.5281,0.9714,0.55,0.875,1.0,1.0,0.6319,0.9286,,,,,,38.1,53.8,fetch_k=20 rrf_k=60 stage3 rrf sweep

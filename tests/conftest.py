@@ -32,6 +32,26 @@ class HashEmbedder:
         return self._vec(text)
 
 
+class HashSparseEmbedder:
+    """Term counts with hashed term ids: a stand-in for fastembed's Qdrant/bm25."""
+
+    def _vec(self, text: str):
+        counts: dict[int, float] = {}
+        for tok in re.findall(r"[a-z0-9]+", text.lower()):
+            if tok in HashEmbedder.stopwords:
+                continue
+            i = int(hashlib.md5(tok.encode()).hexdigest(), 16) % 100_000
+            counts[i] = counts.get(i, 0.0) + 1.0
+        return list(counts), list(counts.values())
+
+    def embed_documents(self, texts):
+        return [self._vec(t) for t in texts]
+
+    def embed_query(self, text):
+        idx, _ = self._vec(text)
+        return idx, [1.0] * len(idx)
+
+
 class FakeLLM:
     def __init__(self, reply: str = "The term is five years [1]."):
         self.reply = reply
@@ -45,5 +65,12 @@ class FakeLLM:
 @pytest.fixture
 def store():
     s = QdrantVectorStore(make_client(":memory:"), "test", HashEmbedder())
+    s.recreate()
+    return s
+
+
+@pytest.fixture
+def hybrid_store():
+    s = QdrantVectorStore(make_client(":memory:"), "test_hybrid", HashEmbedder(), HashSparseEmbedder())
     s.recreate()
     return s

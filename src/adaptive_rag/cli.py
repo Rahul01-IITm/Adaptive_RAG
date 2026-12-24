@@ -1,4 +1,4 @@
-"""Command line: `uv run arag download | ingest | ask`."""
+"""Command line: `uv run arag download | ingest | search | ask | eval-seed | eval | eval-check`."""
 
 import shutil
 import time
@@ -65,11 +65,29 @@ def download(
 
 def _store():
     from adaptive_rag.retrieval.embeddings import FastEmbedEmbedder
+    from adaptive_rag.retrieval.sparse import FastEmbedSparse
     from adaptive_rag.retrieval.vector_store import QdrantVectorStore, make_client
 
     s = get_settings()
     embedder = FastEmbedEmbedder(s.embedding_model, cache_dir=s.model_cache_dir)
-    return QdrantVectorStore(make_client(s.qdrant_url), s.qdrant_collection, embedder)
+    sparse = FastEmbedSparse(s.sparse_model, avg_len=s.bm25_avg_len, cache_dir=s.model_cache_dir)
+    return QdrantVectorStore(make_client(s.qdrant_url), s.qdrant_collection, embedder, sparse)
+
+
+def _pipeline(retriever: str, llm):
+    """'vector' -> the frozen BaselineRAG (control group); anything else -> RetrieverRAG."""
+    from adaptive_rag.pipelines.baseline import BaselineRAG
+    from adaptive_rag.pipelines.rag import RetrieverRAG
+    from adaptive_rag.retrieval.factory import RETRIEVERS, build_retriever
+
+    s = get_settings()
+    if retriever not in RETRIEVERS:
+        raise typer.BadParameter(f"retriever must be one of {RETRIEVERS}")
+    store = _store()
+    if retriever == "vector":
+        return BaselineRAG(store, llm, top_k=s.top_k)
+    r = build_retriever(retriever, store, s.fetch_k, s.rrf_k, s.bm25_k1, s.bm25_b)
+    return RetrieverRAG(r, llm, top_k=s.top_k)
 
 
 @app.command()
@@ -104,13 +122,32 @@ def ingest(pdf_dir: Path | None = typer.Option(None, help="Defaults to data/cuad
 
 
 @app.command()
-def ask(question: str, show_context: bool = typer.Option(False, "--context", help="Print retrieved chunks.")):
-    """Answer a question with the baseline RAG pipeline."""
+def search(
+    query: str,
+    retriever: str = typer.Option("", help="vector|bm25|sparse|hybrid|hybrid_qdrant (default: config)."),
+    k: int = typer.Option(5),
+):
+    """Retrieval only, no LLM: see what each retriever returns for a query."""
+    pipe = _pipeline(retriever or get_settings().retriever, None)
+    pipe.top_k = k
+    table = Table("#", "score", "document", "section", "pages", title=f"retriever={pipe.name}")
+    for i, rc in enumerate(pipe.retrieve(query), start=1):
+        c = rc.chunk
+        table.add_row(str(i), f"{rc.score:.3f}", c.doc_title, c.section[:40], f"{c.page_start}-{c.page_end}")
+    console.print(table)
+
+
+@app.command()
+def ask(
+    question: str,
+    show_context: bool = typer.Option(False, "--context", help="Print retrieved chunks."),
+    retriever: str = typer.Option("", help="vector|bm25|sparse|hybrid|hybrid_qdrant (default: config)."),
+):
+    """Answer a question (default retriever: vector = the frozen baseline)."""
     from adaptive_rag.llm import OpenRouterLLM
-    from adaptive_rag.pipelines.baseline import BaselineRAG
 
     s = get_settings()
-    ans = BaselineRAG(_store(), OpenRouterLLM(s), top_k=s.top_k).answer(question)
+    ans = _pipeline(retriever or s.retriever, OpenRouterLLM(s)).answer(question)
 
     console.print(f"\n[bold]Answer[/] ({ans.latency_ms:.0f} ms)\n{ans.answer}\n")
     table = Table("#", "score", "document", "section", "pages", show_lines=False)
@@ -161,13 +198,13 @@ def run_eval(
     limit: int = typer.Option(0, help="Only the first N questions (0 = all)."),
     qtype: str = typer.Option("", "--type", help="Only one question type."),
     notes: str = typer.Option("", help="Free text saved with the run, e.g. 'chunk 800'."),
+    retriever: str = typer.Option("", help="vector|bm25|sparse|hybrid|hybrid_qdrant (default: config)."),
 ):
-    """Score the baseline on eval/questions.jsonl and append a row to eval/results.csv."""
+    """Score a pipeline on eval/questions.jsonl and append a row to eval/results.csv."""
     from adaptive_rag.evaluation.dataset import load_questions
     from adaptive_rag.evaluation.judge import Judge
     from adaptive_rag.evaluation.runner import by_type, evaluate_question, summarize, write_outputs
     from adaptive_rag.llm import OpenRouterLLM
-    from adaptive_rag.pipelines.baseline import BaselineRAG
 
     if mode not in ("retrieval", "full"):
         raise typer.BadParameter("mode must be 'retrieval' or 'full'")
@@ -179,7 +216,12 @@ def run_eval(
         questions = questions[:limit]
 
     llm = OpenRouterLLM(s) if mode == "full" else None
-    pipeline = BaselineRAG(_store(), llm, top_k=s.top_k)
+    retriever = retriever or s.retriever
+    pipeline = _pipeline(retriever, llm)
+    if retriever in ("hybrid", "hybrid_qdrant"):
+        notes = f"fetch_k={s.fetch_k} rrf_k={s.rrf_k} {notes}".strip()
+    if retriever in ("bm25", "hybrid"):
+        notes = f"bm25 k1={s.bm25_k1} b={s.bm25_b} {notes}".strip()
     judge = Judge(llm, model=s.judge_model) if llm else None
 
     rows = [evaluate_question(q, pipeline, judge) for q in track(questions, description="Evaluating")]
