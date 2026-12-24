@@ -5,7 +5,7 @@ Instead of one fixed retrieve-then-answer path, AdaptiveRAG classifies each ques
 strategy that fits (vector, BM25, hybrid, decomposition, multi-hop), grades the evidence, retries with a rewritten
 query when the evidence is weak, and abstains rather than guess. Every change is measured against a frozen plain-RAG baseline.
 
-> Status: **Stage 3: BM25 + hybrid retrieval** ✅. See the roadmap in [CLAUDE.md](CLAUDE.md).
+> Status: **Stage 4: cross-encoder reranking** ✅. See the roadmap in [CLAUDE.md](CLAUDE.md).
 
 ## Quickstart
 
@@ -21,6 +21,7 @@ uv run arag search "most favored nation" --retriever bm25   # retrieval only: ve
 
 uv run arag eval                # score retrieval on the 75-question eval set (free, no API key)
 uv run arag eval --retriever hybrid_qdrant   # same eval, another retriever
+uv run arag eval --retriever hybrid_qdrant --rerank   # + cross-encoder reranking
 uv run arag eval --mode full    # + LLM answers, judged for correctness / faithfulness / abstention
 uv run pytest                   # unit tests: no network, no API key needed
 ```
@@ -32,6 +33,8 @@ uv run pytest                   # unit tests: no network, no API key needed
 | Plain RAG baseline (bge-small, top-5) | 0.702 | 0.563 | 0.523 | 0.424 | *pending* | *pending* |
 | BM25 only (rank_bm25) | 0.612 | 0.483 | 0.453 | 0.333 | | |
 | Hybrid: dense + BM25 sparse, RRF (Qdrant, k=2) | 0.746 | 0.611 | 0.556 | 0.535 | | |
+| **Hybrid → bge-reranker-base (top-20 → 5)** | **0.881** | **0.740** | **0.747** | **0.590** | | |
+| Hybrid → MiniLM-L6 reranker (CPU-cheap) | 0.851 | 0.703 | 0.685 | 0.674 | | |
 | AdaptiveRAG | *in progress* | | | | | |
 
 75 questions over 20 CUAD contracts: factual, comparative, exact-term, multi-hop and out-of-scope. Gold evidence comes from
@@ -48,7 +51,8 @@ PDF ──PyMuPDF──> pages ──section-aware chunker──> chunks{doc, se
                                                       │ + Qdrant/bm25 sparse vectors (same point)
                                                       ▼
 question ──┬─ dense  top-20 ─┐
-           └─ sparse top-20 ─┴─ RRF fusion ─> top-5 ─> numbered context ──LLM (OpenRouter)──> cited answer
+           └─ sparse top-20 ─┴─ RRF fusion ─> top-20 ─> cross-encoder rerank ─> top-5
+                                                      ─> numbered context ──LLM (OpenRouter)──> cited answer
 ```
 
 | Module | Responsibility |
@@ -59,6 +63,7 @@ question ──┬─ dense  top-20 ─┐
 | `retrieval/vector_store.py` | Qdrant collection with named `dense` + `sparse` vectors; dense, sparse and native hybrid search |
 | `retrieval/sparse.py`, `bm25.py` | BM25 two ways: Qdrant sparse vectors, and in-memory `rank_bm25` |
 | `retrieval/hybrid.py`, `factory.py` | Reciprocal Rank Fusion; build any retriever by name |
+| `retrieval/rerank.py` | cross-encoder reranker wrapping any retriever (retrieve wide, rerank narrow) |
 | `pipelines/rag.py` | same prompt as the baseline, pluggable retriever |
 | `llm.py` | OpenRouter via OpenAI SDK |
 | `pipelines/baseline.py` | the frozen plain-RAG baseline |

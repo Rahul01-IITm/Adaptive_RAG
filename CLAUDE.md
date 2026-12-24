@@ -40,7 +40,9 @@ fastembed (ONNX) is used instead of sentence-transformers/PyTorch: same BGE mode
 - [x] **Stage 3: BM25 + hybrid.** `--retriever vector|bm25|sparse|hybrid|hybrid_qdrant`; Qdrant sparse
       (`Qdrant/bm25`, IDF modifier) + RRF. hybrid_qdrant k=2: hit@5 0.746 (+0.044, 6 wins / 3 losses vs baseline:
       within noise overall; big gains on exact-term, losses on factual → motivates routing). (`docs/03-hybrid.md`)
-- [ ] **Stage 4: reranker.** bge-reranker-base over top-20 → top-5. Measure.
+- [x] **Stage 4: reranker.** `--rerank` wraps any retriever (fetch 20 → cross-encoder → top-5). hybrid_qdrant +
+      bge-reranker-base: hit@5 0.881, MRR 0.747 (12 wins / 0 losses vs baseline, significant) at ~3.5 s/query CPU;
+      MiniLM-L6: 0.851 at ~0.7 s. First-stage hit@20 = 0.955 is the ceiling. (`docs/04-reranking.md`)
 - [ ] **Stage 5: query classifier + router** (LangGraph). Measure routing accuracy on labeled types.
 - [ ] **Stage 6: decomposition + multi-hop** for comparative/complex questions.
 - [ ] **Stage 7: grade → rewrite → retry → abstain loop** (CRAG / Self-RAG ideas) + confidence score.
@@ -54,7 +56,7 @@ src/adaptive_rag/
   schema.py            Chunk, RetrievedChunk, Answer
   ingest/parse.py      PDF -> pages (PyMuPDF)
   ingest/chunk.py      section-aware chunker
-  retrieval/           embeddings, sparse (BM25 vectors), bm25 (rank_bm25), hybrid (RRF), factory, Qdrant store
+  retrieval/           embeddings, sparse (BM25 vectors), bm25 (rank_bm25), hybrid (RRF), rerank, factory, Qdrant
   llm.py               OpenRouter client
   pipelines/baseline.py  FROZEN plain RAG
   pipelines/rag.py     baseline prompt + any retriever

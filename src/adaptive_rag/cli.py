@@ -74,8 +74,8 @@ def _store():
     return QdrantVectorStore(make_client(s.qdrant_url), s.qdrant_collection, embedder, sparse)
 
 
-def _pipeline(retriever: str, llm):
-    """'vector' -> the frozen BaselineRAG (control group); anything else -> RetrieverRAG."""
+def _pipeline(retriever: str, llm, rerank: bool = False):
+    """'vector' without rerank -> the frozen BaselineRAG (control group); anything else -> RetrieverRAG."""
     from adaptive_rag.pipelines.baseline import BaselineRAG
     from adaptive_rag.pipelines.rag import RetrieverRAG
     from adaptive_rag.retrieval.factory import RETRIEVERS, build_retriever
@@ -84,9 +84,14 @@ def _pipeline(retriever: str, llm):
     if retriever not in RETRIEVERS:
         raise typer.BadParameter(f"retriever must be one of {RETRIEVERS}")
     store = _store()
-    if retriever == "vector":
+    if retriever == "vector" and not rerank:
         return BaselineRAG(store, llm, top_k=s.top_k)
     r = build_retriever(retriever, store, s.fetch_k, s.rrf_k, s.bm25_k1, s.bm25_b)
+    if rerank:
+        from adaptive_rag.retrieval.rerank import FastEmbedReranker, RerankingRetriever
+
+        reranker = FastEmbedReranker(s.reranker_model, cache_dir=s.model_cache_dir)
+        r = RerankingRetriever(r, reranker, fetch_k=s.rerank_fetch_k)
     return RetrieverRAG(r, llm, top_k=s.top_k)
 
 
@@ -125,10 +130,12 @@ def ingest(pdf_dir: Path | None = typer.Option(None, help="Defaults to data/cuad
 def search(
     query: str,
     retriever: str = typer.Option("", help="vector|bm25|sparse|hybrid|hybrid_qdrant (default: config)."),
+    rerank: bool = typer.Option(False, "--rerank", help="Cross-encoder rerank of the top candidates."),
     k: int = typer.Option(5),
 ):
     """Retrieval only, no LLM: see what each retriever returns for a query."""
-    pipe = _pipeline(retriever or get_settings().retriever, None)
+    s = get_settings()
+    pipe = _pipeline(retriever or s.retriever, None, rerank or s.rerank)
     pipe.top_k = k
     table = Table("#", "score", "document", "section", "pages", title=f"retriever={pipe.name}")
     for i, rc in enumerate(pipe.retrieve(query), start=1):
@@ -142,12 +149,13 @@ def ask(
     question: str,
     show_context: bool = typer.Option(False, "--context", help="Print retrieved chunks."),
     retriever: str = typer.Option("", help="vector|bm25|sparse|hybrid|hybrid_qdrant (default: config)."),
+    rerank: bool = typer.Option(False, "--rerank", help="Cross-encoder rerank of the top candidates."),
 ):
     """Answer a question (default retriever: vector = the frozen baseline)."""
     from adaptive_rag.llm import OpenRouterLLM
 
     s = get_settings()
-    ans = _pipeline(retriever or s.retriever, OpenRouterLLM(s)).answer(question)
+    ans = _pipeline(retriever or s.retriever, OpenRouterLLM(s), rerank or s.rerank).answer(question)
 
     console.print(f"\n[bold]Answer[/] ({ans.latency_ms:.0f} ms)\n{ans.answer}\n")
     table = Table("#", "score", "document", "section", "pages", show_lines=False)
@@ -199,6 +207,7 @@ def run_eval(
     qtype: str = typer.Option("", "--type", help="Only one question type."),
     notes: str = typer.Option("", help="Free text saved with the run, e.g. 'chunk 800'."),
     retriever: str = typer.Option("", help="vector|bm25|sparse|hybrid|hybrid_qdrant (default: config)."),
+    rerank: bool = typer.Option(False, "--rerank", help="Cross-encoder rerank of the top candidates."),
 ):
     """Score a pipeline on eval/questions.jsonl and append a row to eval/results.csv."""
     from adaptive_rag.evaluation.dataset import load_questions
@@ -217,7 +226,10 @@ def run_eval(
 
     llm = OpenRouterLLM(s) if mode == "full" else None
     retriever = retriever or s.retriever
-    pipeline = _pipeline(retriever, llm)
+    rerank = rerank or s.rerank
+    pipeline = _pipeline(retriever, llm, rerank)
+    if rerank:
+        notes = f"reranker={s.reranker_model} fetch_k={s.rerank_fetch_k} {notes}".strip()
     if retriever in ("hybrid", "hybrid_qdrant"):
         notes = f"fetch_k={s.fetch_k} rrf_k={s.rrf_k} {notes}".strip()
     if retriever in ("bm25", "hybrid"):

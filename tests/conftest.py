@@ -52,6 +52,18 @@ class HashSparseEmbedder:
         return idx, [1.0] * len(idx)
 
 
+class OverlapReranker:
+    """Fake cross-encoder: score = number of distinct query words in the text."""
+
+    def __init__(self):
+        self.calls = 0
+
+    def score(self, query, texts):
+        self.calls += 1
+        q = set(re.findall(r"[a-z0-9]+", query.lower())) - HashEmbedder.stopwords
+        return [float(len(q & set(re.findall(r"[a-z0-9]+", t.lower())))) for t in texts]
+
+
 class FakeLLM:
     def __init__(self, reply: str = "The term is five years [1]."):
         self.reply = reply

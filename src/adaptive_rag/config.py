@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     bm25_k1: float = 1.5  # rank_bm25 term-frequency saturation
     bm25_b: float = 0.75  # rank_bm25 length normalization strength (0 = none, 1 = full)
     fetch_k: int = 20  # candidates each retriever contributes before fusion
+    # Reranking (Stage 4): first stage fetches rerank_fetch_k candidates, cross-encoder keeps top_k
+    rerank: bool = False
+    reranker_model: str = "BAAI/bge-reranker-base"  # or Xenova/ms-marco-MiniLM-L-6-v2 (13x smaller)
+    rerank_fetch_k: int = 20
     rrf_k: int = 2  # RRF damping. Paper: 60, Qdrant default: 2; 2 won our sweep (tuned on eval set!)
 
     # --- Paths ---
